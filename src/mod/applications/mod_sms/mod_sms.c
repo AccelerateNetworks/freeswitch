@@ -630,6 +630,9 @@ SWITCH_STANDARD_CHAT_APP(reply_function)
 			switch_event_set_body(reply, data);
 		}
 
+		// Prevent reply from re-entering the chatplan
+		switch_event_add_header(reply, SWITCH_STACK_BOTTOM, "skip_global_process", "true");
+
 		switch_core_chat_deliver(proto, &reply);
 
 		return SWITCH_STATUS_SUCCESS;
