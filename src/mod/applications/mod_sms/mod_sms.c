@@ -545,14 +545,24 @@ SWITCH_STANDARD_CHAT_APP(final_function)
 SWITCH_STANDARD_CHAT_APP(send_function)
 {
 	const char *dest_proto = data;
+	switch_event_t *copy;
 
 	if (zstr(dest_proto)) {
 		dest_proto = switch_event_get_header(message, "dest_proto");
 	}
 
-	switch_event_add_header_string(message, SWITCH_STACK_TOP, "dest_proto", dest_proto);
-	switch_event_add_header(message, SWITCH_STACK_BOTTOM, "skip_global_process", "true");
-	switch_core_chat_send(dest_proto, message);
+	/* Dup the event so the original is untouched. This avoids the use-after-free
+	 * that occurs when modifying dest_proto on the original: do_chat_send
+	 * (switch_loadable_module.c) holds a pointer to the original dest_proto header
+	 * value across chatplan execution. If we modified the original (via STACK_TOP
+	 * or del_header+add), that pointer could dangle.
+	 *
+	 * chat_deliver takes ownership of the copy (no double-dup). */
+	switch_event_dup(&copy, message);
+	switch_event_del_header(copy, "dest_proto");
+	switch_event_add_header_string(copy, SWITCH_STACK_BOTTOM, "dest_proto", dest_proto);
+	switch_event_add_header(copy, SWITCH_STACK_BOTTOM, "skip_global_process", "true");
+	switch_core_chat_deliver(dest_proto, &copy);
 
 	return SWITCH_STATUS_SUCCESS;
 }
