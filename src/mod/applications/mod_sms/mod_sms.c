@@ -455,6 +455,11 @@ static switch_status_t chat_send(switch_event_t *message_event)
 	int forwards = 0;
 	const char *var;
 
+	if (switch_true(switch_event_get_header(message_event, "skip_global_process"))) {
+        switch_log_printf(SWITCH_CHANNEL_LOG, SWITCH_LOG_DEBUG, "chat_send: Skipping re-entry (skip_global_process=true)\n");
+        return SWITCH_STATUS_SUCCESS;
+    }
+
 	var = switch_event_get_header(message_event, "max_forwards");
 
 	if (!var) {
@@ -545,8 +550,8 @@ SWITCH_STANDARD_CHAT_APP(send_function)
 		dest_proto = switch_event_get_header(message, "dest_proto");
 	}
 
+	switch_event_add_header_string(message, SWITCH_STACK_TOP, "dest_proto", dest_proto);
 	switch_event_add_header(message, SWITCH_STACK_BOTTOM, "skip_global_process", "true");
-
 	switch_core_chat_send(dest_proto, message);
 
 	return SWITCH_STATUS_SUCCESS;
