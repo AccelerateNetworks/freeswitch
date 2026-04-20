@@ -76,7 +76,11 @@ static void event_handler(switch_event_t *event)
 	const char *check_failure = switch_event_get_header(event, "Delivery-Failure");
 	const char *check_nonblocking = switch_event_get_header(event, "Nonblocking-Delivery");
 
-	switch_event_add_header(event, SWITCH_STACK_BOTTOM, "skip_global_process", "true");
+	// Only set skip_global_process if this event has already been through
+	// the chatplan (i.e. it's a re-fired delivery event, not a fresh inbound message)
+	if (check_failure || (check_nonblocking && switch_true(check_nonblocking))) {
+		switch_event_add_header(event, SWITCH_STACK_BOTTOM, "skip_global_process", "true");
+	}
 
 	if (switch_true(check_failure)) {
 
@@ -94,6 +98,15 @@ static void event_handler(switch_event_t *event)
 		return;
 	}
 
+	if (switch_true(switch_event_get_header(event, "skip_global_process"))) {
+		switch_log_printf(SWITCH_CHANNEL_LOG, SWITCH_LOG_DEBUG, "Skipping re-entry since already processed through chatplan\n");
+		return;
+	}
+
+	// Strip delivery-state headers so the re-fired delivery report is
+	// cleanly identifiable as a delivery report (only has Nonblocking-Delivery: true)
+	switch_event_del_header(event, "Nonblocking-Delivery");
+	switch_event_del_header(event, "Delivery-Failure");
 	switch_core_chat_send(dest_proto, event);
 }
 
